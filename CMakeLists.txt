@@ -96,6 +96,14 @@ endif()
 ament_export_include_directories("include/${PROJECT_NAME}")
 ament_export_libraries(${PROJECT_NAME})
 
+# Export dependencies
+ament_export_dependencies(
+  geometry_msgs
+  rclcpp
+  rclcpp_components
+  sensor_msgs
+)
+
 # Export modern CMake targets
 ament_export_targets(export_${PROJECT_NAME})
 
