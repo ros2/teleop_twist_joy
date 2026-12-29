@@ -29,18 +29,22 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
 #include <set>
 #include <string>
 
-#include "rcutils/logging_macros.h"
-
 #include <geometry_msgs/msg/twist.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
-#include <rclcpp/rclcpp.hpp>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include <rclcpp/clock.hpp>
+#include <rclcpp/logging.hpp>
+#include <rclcpp/node.hpp>
+#include <rclcpp/node_options.hpp>
+#include <rclcpp/parameter.hpp>
+#include <rclcpp/parameter_value.hpp>
+#include <rclcpp/publisher.hpp>
+#include <rclcpp/qos.hpp>
+#include <rclcpp/subscription.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <sensor_msgs/msg/joy.hpp>
 
 #include "teleop_twist_joy/teleop_twist_joy.hpp"
-
-#define ROS_INFO_NAMED RCUTILS_LOG_INFO_NAMED
-#define ROS_INFO_COND_NAMED RCUTILS_LOG_INFO_EXPRESSION_NAMED
 
 namespace teleop_twist_joy
 {
@@ -52,10 +56,12 @@ namespace teleop_twist_joy
  */
 struct TeleopTwistJoy::Impl
 {
-  void joyCallback(const sensor_msgs::msg::Joy::SharedPtr joy);
-  void sendCmdVelMsg(const sensor_msgs::msg::Joy::SharedPtr, const std::string & which_map);
+  void joyCallback(const sensor_msgs::msg::Joy::ConstSharedPtr & joy);
+  void sendCmdVelMsg(
+    const sensor_msgs::msg::Joy::ConstSharedPtr & joy_msg,
+    const std::string & which_map);
   void fillCmdVelMsg(
-    const sensor_msgs::msg::Joy::SharedPtr, const std::string & which_map,
+    const sensor_msgs::msg::Joy::ConstSharedPtr &, const std::string & which_map,
     geometry_msgs::msg::Twist * cmd_vel_msg);
 
   rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub;
@@ -159,23 +165,23 @@ TeleopTwistJoy::TeleopTwistJoy(const rclcpp::NodeOptions & options)
   this->declare_parameters("scale_angular_turbo", default_scale_angular_turbo_map);
   this->get_parameters("scale_angular_turbo", pimpl_->scale_angular_map["turbo"]);
 
-  ROS_INFO_COND_NAMED(
-    pimpl_->require_enable_button, "TeleopTwistJoy",
+  RCLCPP_INFO_EXPRESSION(
+    this->get_logger(), pimpl_->require_enable_button,
     "Teleop enable button %" PRId64 ".", pimpl_->enable_button);
-  ROS_INFO_COND_NAMED(
-    pimpl_->enable_turbo_button >= 0, "TeleopTwistJoy",
+  RCLCPP_INFO_EXPRESSION(
+    this->get_logger(), pimpl_->enable_turbo_button >= 0,
     "Turbo on button %" PRId64 ".", pimpl_->enable_turbo_button);
-  ROS_INFO_COND_NAMED(
-    pimpl_->inverted_reverse, "TeleopTwistJoy", "%s", "Teleop enable inverted reverse.");
+  RCLCPP_INFO_EXPRESSION(
+    this->get_logger(), pimpl_->inverted_reverse, "%s", "Teleop enable inverted reverse.");
 
   for (std::map<std::string, int64_t>::iterator it = pimpl_->axis_linear_map.begin();
     it != pimpl_->axis_linear_map.end(); ++it)
   {
-    ROS_INFO_COND_NAMED(
-      it->second != -1L, "TeleopTwistJoy", "Linear axis %s on %" PRId64 " at scale %f.",
+    RCLCPP_INFO_EXPRESSION(
+      this->get_logger(), it->second != -1L, "Linear axis %s on %" PRId64 " at scale %f.",
       it->first.c_str(), it->second, pimpl_->scale_linear_map["normal"][it->first]);
-    ROS_INFO_COND_NAMED(
-      pimpl_->enable_turbo_button >= 0 && it->second != -1, "TeleopTwistJoy",
+    RCLCPP_INFO_EXPRESSION(
+      this->get_logger(), pimpl_->enable_turbo_button >= 0 && it->second != -1,
       "Turbo for linear axis %s is scale %f.", it->first.c_str(),
       pimpl_->scale_linear_map["turbo"][it->first]);
   }
@@ -183,11 +189,11 @@ TeleopTwistJoy::TeleopTwistJoy(const rclcpp::NodeOptions & options)
   for (std::map<std::string, int64_t>::iterator it = pimpl_->axis_angular_map.begin();
     it != pimpl_->axis_angular_map.end(); ++it)
   {
-    ROS_INFO_COND_NAMED(
-      it->second != -1L, "TeleopTwistJoy", "Angular axis %s on %" PRId64 " at scale %f.",
+    RCLCPP_INFO_EXPRESSION(
+      this->get_logger(), it->second != -1L, "Angular axis %s on %" PRId64 " at scale %f.",
       it->first.c_str(), it->second, pimpl_->scale_angular_map["normal"][it->first]);
-    ROS_INFO_COND_NAMED(
-      pimpl_->enable_turbo_button >= 0 && it->second != -1, "TeleopTwistJoy",
+    RCLCPP_INFO_EXPRESSION(
+      this->get_logger(), pimpl_->enable_turbo_button >= 0 && it->second != -1,
       "Turbo for angular axis %s is scale %f.", it->first.c_str(),
       pimpl_->scale_angular_map["turbo"][it->first]);
   }
@@ -275,7 +281,8 @@ TeleopTwistJoy::~TeleopTwistJoy()
 }
 
 double getVal(
-  const sensor_msgs::msg::Joy::SharedPtr joy_msg, const std::map<std::string, int64_t> & axis_map,
+  const sensor_msgs::msg::Joy::ConstSharedPtr & joy_msg,
+  const std::map<std::string, int64_t> & axis_map,
   const std::map<std::string, double> & scale_map, const std::string & fieldname)
 {
   if (axis_map.find(fieldname) == axis_map.end() ||
@@ -290,7 +297,7 @@ double getVal(
 }
 
 void TeleopTwistJoy::Impl::sendCmdVelMsg(
-  const sensor_msgs::msg::Joy::SharedPtr joy_msg,
+  const sensor_msgs::msg::Joy::ConstSharedPtr & joy_msg,
   const std::string & which_map)
 {
   if (publish_stamped_twist) {
@@ -308,7 +315,7 @@ void TeleopTwistJoy::Impl::sendCmdVelMsg(
 }
 
 void TeleopTwistJoy::Impl::fillCmdVelMsg(
-  const sensor_msgs::msg::Joy::SharedPtr joy_msg,
+  const sensor_msgs::msg::Joy::ConstSharedPtr & joy_msg,
   const std::string & which_map,
   geometry_msgs::msg::Twist * cmd_vel_msg)
 {
@@ -323,7 +330,7 @@ void TeleopTwistJoy::Impl::fillCmdVelMsg(
   cmd_vel_msg->angular.x = getVal(joy_msg, axis_angular_map, scale_angular_map[which_map], "roll");
 }
 
-void TeleopTwistJoy::Impl::joyCallback(const sensor_msgs::msg::Joy::SharedPtr joy_msg)
+void TeleopTwistJoy::Impl::joyCallback(const sensor_msgs::msg::Joy::ConstSharedPtr & joy_msg)
 {
   if (enable_turbo_button >= 0 &&
     static_cast<int>(joy_msg->buttons.size()) > enable_turbo_button &&

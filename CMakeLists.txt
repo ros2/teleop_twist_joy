@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.20)
 project(teleop_twist_joy)
 
 # Default to C++14
@@ -13,14 +13,18 @@ endif()
 find_package(ament_cmake REQUIRED)
 
 find_package(geometry_msgs REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(sensor_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED src/teleop_twist_joy.cpp)
-target_link_libraries(${PROJECT_NAME}
-  ${geometry_msgs_TARGETS}
+target_link_libraries(${PROJECT_NAME} PUBLIC
   rclcpp::rclcpp
+)
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  ${geometry_msgs_TARGETS}
+  ${rcl_interfaces_TARGETS}
   rclcpp_components::component
   ${sensor_msgs_TARGETS}
 )
@@ -97,12 +101,7 @@ ament_export_include_directories("include/${PROJECT_NAME}")
 ament_export_libraries(${PROJECT_NAME})
 
 # Export dependencies
-ament_export_dependencies(
-  geometry_msgs
-  rclcpp
-  rclcpp_components
-  sensor_msgs
-)
+ament_export_dependencies(rclcpp)
 
 # Export modern CMake targets
 ament_export_targets(export_${PROJECT_NAME})

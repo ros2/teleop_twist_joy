@@ -25,7 +25,8 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
 #ifndef TELEOP_TWIST_JOY__TELEOP_TWIST_JOY_HPP_
 #define TELEOP_TWIST_JOY__TELEOP_TWIST_JOY_HPP_
 
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/node.hpp>
+#include <rclcpp/node_options.hpp>
 #include "teleop_twist_joy/teleop_twist_joy_export.h"
 
 namespace teleop_twist_joy
